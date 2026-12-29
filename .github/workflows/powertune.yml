@@ -1,0 +1,69 @@
+name: PowerTune Yocto
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        type: choice
+        description: Target board
+        default: both
+        options: [both, raspberrypi3, raspberrypi4]
+permissions:
+  contents: read
+
+jobs:
+  image:
+    if: github.repository == 'pgrandin/Yocto' && github.ref == 'refs/heads/powertune'
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: ${{ fromJSON(inputs.board == 'both' && '["raspberrypi4","raspberrypi3"]' || format('["{0}"]', inputs.board)) }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    concurrency: powertune-${{ matrix.machine }}
+    env:
+      MACHINE_NAME: ${{ matrix.machine }}
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Prepare GitHub-hosted build machine
+        run: |
+          test "${{ runner.environment }}" = github-hosted
+          df -h .
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache /usr/share/swift /usr/lib/jvm /usr/local/share/boost /usr/local/share/powershell
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo apt-get install -y --no-install-recommends gawk wget git diffstat unzip texinfo gcc build-essential chrpath socat cpio python3 python3-pip python3-pexpect python3-venv xz-utils debianutils iputils-ping python3-git python3-jinja2 libegl1-mesa libsdl1.2-dev python3-subunit mesa-common-dev zstd liblz4-tool file locales mtools bzip2
+          sudo locale-gen en_US.UTF-8
+          /usr/bin/python3 -m venv "$RUNNER_TEMP/kas"
+          "$RUNNER_TEMP/kas/bin/pip" install kas==4.8.2
+          echo "$RUNNER_TEMP/kas/bin" >> "$GITHUB_PATH"
+          df -h .
+      - name: Restore private Yocto shared state
+        env:
+          S3_TRANSFERS: ${{ secrets[format('S3_{0}', matrix.machine)] }}
+        run: python3 ci/s3.py restore
+      - name: Configure Kirkstone
+        run: |
+          python3 ci/config.py "$MACHINE_NAME"
+          kas dump powertune-ci.yml > resolved.yml
+      - name: Compile PowerTune and produce the SD card image
+        id: compile
+        run: |
+          set -o pipefail
+          timeout -s INT -k 3m 298m kas build powertune-ci.yml -- -k 2>&1 | tee "$RUNNER_TEMP/bitbake.log" | awk '/ERROR:|WARNING:|Tasks Summary|[Ss]state summary|Running task [0-9]*00 of|^.*INFO .*kas / {print; fflush()}'
+      - name: Verify partitions, firmware and installed packages
+        run: bash ci/verify.sh "$MACHINE_NAME"
+      - name: Store private image on S3
+        env:
+          S3_TRANSFERS: ${{ secrets[format('S3_{0}', matrix.machine)] }}
+        run: python3 ci/s3.py publish
+      - name: Save partial build for resumption
+        if: failure() && steps.compile.outcome != 'skipped'
+        env:
+          S3_TRANSFERS: ${{ secrets[format('S3_{0}', matrix.machine)] }}
+        run: |
+          df -h .
+          tail -80 "$RUNNER_TEMP/bitbake.log" || true
+          python3 ci/s3.py save

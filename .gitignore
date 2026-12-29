@@ -7,3 +7,5 @@ build*
 docs/_build
 /layers
 *.pyc
+
+/powertune-ci.yml
