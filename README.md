@@ -1,3 +1,67 @@
+# PowerTune for Raspberry Pi 3B+ and Raspberry Pi 4
+
+This fork builds two SD images using PowerTune Digital's Yocto layer and the
+Kirkstone versions of Poky, OpenEmbedded and Qt 5. The base revision is
+https://github.com/PowerTuneDigital/Yocto/tree/c8420a27acebdc6521a03edf23c258046422fcc7
+and the application is PowerTune 1.99u at
+https://github.com/PowerTuneDigital/PowerTuneDigitalOfficial/commit/79d363c5eaebfdee7b3ed26fe83710782605ba25.
+
+| Board | Yocto machine | Boot files | Changes from the Pi 4 project |
+| --- | --- | --- | --- |
+| Pi 4 | `raspberrypi4` | `kernel7l.img`, `bcm2711-rpi-4-b.dtb` | Uses the upstream hardware settings |
+| Pi 3B+ | `raspberrypi3` | `kernel7.img`, `bcm2710-rpi-3-b-plus.dtb` | Uses 256 MiB of GPU memory and excludes the Pi 4 EEPROM package |
+
+**Before booting a Pi 4**, be aware that the upstream first-boot service can stage
+a bootloader EEPROM update and reboot the board after 60 seconds. This change
+can persist when you swap SD cards. Both images retain the upstream SSH and
+debug settings. Use an isolated bench network. The root partition alone is
+15,360 MiB. Use a 32 GB or larger card.
+
+These are independent builds. The Pi 3B+ adaptation requires hardware testing.
+The ECU daemons are proprietary and a working installation may require vendor
+activation. The workflow leaves the images and shared state in private storage.
+
+## Build and retrieve an image
+
+1. Check out this fork's `powertune` branch. The generator in `ci/config.py`
+   reads `PowerTunePi4.yml`, fixes the Kirkstone module override syntax and
+   pins the layer, application and recovery revisions. It keeps the WIC and
+   block map output types.
+2. From a trusted machine with GitHub CLI and access to the private
+   `github-artifacts` bucket, set a unique alphanumeric build ID. Use the
+   same ID to resume a failed build. The signing script uses Python
+   `botocore` to grant seven-day access to individual objects under
+   `pgrandin/Yocto/<build ID>/<machine>/` at https://s3.sd.kazer.org.
+   Never put the signed URLs or storage account keys into the repository.
+3. Sign both targets, then dispatch the manual workflow. Wait for both jobs
+   to finish before changing the build ID.
+
+```bash
+id=pt199u20261229
+python3 ci/sign.py raspberrypi4 "$id"
+python3 ci/sign.py raspberrypi3 "$id"
+gh workflow run powertune.yml --repo pgrandin/Yocto --ref powertune -f board=both
+```
+
+Follow the jobs at https://github.com/pgrandin/Yocto/actions/workflows/powertune.yml.
+The workflow runs only on GitHub-hosted Ubuntu runners. It checks the package
+manifest, boot files, partition table and ext4 signature before uploading.
+On failure it saves the Yocto shared state so that a new dispatch can reuse
+completed tasks. To retry one board, pass `-f board=raspberrypi3` or
+`-f board=raspberrypi4`.
+
+After a successful run, retrieve each image with the AWS CLI, bzip2 and
+util-linux installed. Choose a destination on a volume with room for both
+raw images. The script checks the compressed files and records a checksum
+for each extracted image. It never writes to an SD card.
+
+```bash
+bash ci/fetch.sh "$id" raspberrypi4 "$HOME/Downloads/PowerTune"
+bash ci/fetch.sh "$id" raspberrypi3 "$HOME/Downloads/PowerTune"
+```
+
+## Upstream layer documentation
+
 # meta-raspberrypi
 
 Yocto BSP layer for the Raspberry Pi boards - <http://www.raspberrypi.org/>.
