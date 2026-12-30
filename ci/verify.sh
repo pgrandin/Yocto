@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 case "$1" in
-  raspberrypi3) dtb=bcm2710-rpi-3-b-plus.dtb; kernel=kernel7.img ;;
-  raspberrypi4) dtb=bcm2711-rpi-4-b.dtb; kernel=kernel7l.img ;;
+  raspberrypi3) dtb=bcm2710-rpi-3-b-plus.dtb; kernel=kernel7.img; gpu=256 ;;
+  raspberrypi4) dtb=bcm2711-rpi-4-b.dtb; kernel=kernel7l.img; gpu=1024 ;;
   *) exit 2 ;;
 esac
 dir="build/tmp/deploy/images/$1"
@@ -31,5 +31,8 @@ print(a["start"]*t["sectorsize"], b["start"]*t["sectorsize"])')
 for f in "$dtb" "$kernel" config.txt cmdline.txt; do
     mdir -i "$raw@@$boot" "::/$f"
 done
+gpu_config=$(mtype -i "$raw@@$boot" ::/config.txt | tr -d '\r' | grep '^gpu_mem=')
+echo "$gpu_config"
+test "$gpu_config" = "gpu_mem=$gpu"
 test "$(od -An -tx1 -j "$((root+1080))" -N2 "$raw" | tr -d ' ')" = 53ef
 (cd out && sha256sum image.wic.bz2 manifest.txt | tee SHA256SUMS)

@@ -36,8 +36,12 @@ INHERIT += "own-mirrors"
 """
 if machine == "raspberrypi3":
     # The Pi 3 has 1 GiB of shared RAM and no Pi 4 SPI bootloader EEPROM.
-    conf["ci"] += """
-IMAGE_INSTALL:remove = "rpi-eeprom"
-GPU_MEM = "256"
-"""
+    # kas sorts the section names. Replace the Pi 4 allocation at its source
+    # so a later config-options assignment cannot undo the Pi 3 setting.
+    if conf["config-options"].count('GPU_MEM = "1024"') != 1:
+        raise SystemExit("Check upstream GPU memory configuration")
+    conf["config-options"] = conf["config-options"].replace(
+        'GPU_MEM = "1024"', 'GPU_MEM = "256"'
+    )
+    conf["ci"] += 'IMAGE_INSTALL:remove = "rpi-eeprom"\n'
 Path("powertune-ci.yml").write_text(yaml.safe_dump(project, sort_keys=False))
