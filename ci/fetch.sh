@@ -18,7 +18,7 @@ fi
 work=$(mktemp -d "$dest/.powertune-XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 base="s3://github-artifacts/pgrandin/Yocto/$prefix/$machine"
-for file in SHA256SUMS manifest.txt image.wic.bz2; do
+for file in SHA256SUMS manifest.txt image.json; do
     aws --endpoint-url https://s3.sd.kazer.org s3 cp --only-show-errors "$base/$file" "$work/$file"
 done
 (
@@ -26,6 +26,11 @@ done
     [[ $(wc -l < SHA256SUMS) == 2 ]]
     grep -Eq '^[0-9a-f]{64}  image\.wic\.bz2$' SHA256SUMS
     grep -Eq '^[0-9a-f]{64}  manifest\.txt$' SHA256SUMS
+    count=$(python3 -c 'import json; print(len(json.load(open("image.json"))))')
+    ((count > 0 && count <= 48))
+    for ((i = 0; i < count; i++)); do
+        aws --endpoint-url https://s3.sd.kazer.org s3 cp --only-show-errors "$base/image$i" - >> image.wic.bz2
+    done
     sha256sum -c SHA256SUMS
     bzip2 -dc image.wic.bz2 | dd of="PowerTune-$board.img" bs=4M conv=sparse status=none
     sfdisk --verify "PowerTune-$board.img"

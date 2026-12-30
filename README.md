@@ -28,8 +28,8 @@ activation. The workflow leaves the images and shared state in private storage.
    pins the layer, application and recovery revisions. It keeps the WIC and
    block map output types.
 2. From a trusted machine with GitHub CLI and access to the private
-   `github-artifacts` bucket, set a unique alphanumeric build ID. Use the
-   same ID to resume a failed build. The signing script uses Python
+   `github-artifacts` bucket, set a unique alphanumeric build ID. Pass the previous ID as an optional
+   final argument to each signing command to restore a previous checkpoint. The signing script uses Python
    `botocore` to grant seven-day access to individual objects under
    `pgrandin/Yocto/<build ID>/<machine>/` at https://s3.sd.kazer.org.
    Never put the signed URLs or storage account keys into the repository.
@@ -37,7 +37,7 @@ activation. The workflow leaves the images and shared state in private storage.
    to finish before changing the build ID.
 
 ```bash
-id=pt199u20261229
+id=pt199u02
 python3 ci/sign.py raspberrypi4 "$id"
 python3 ci/sign.py raspberrypi3 "$id"
 gh workflow run powertune.yml --repo pgrandin/Yocto --ref powertune -f board=both
@@ -46,6 +46,7 @@ gh workflow run powertune.yml --repo pgrandin/Yocto --ref powertune -f board=bot
 Follow the jobs at https://github.com/pgrandin/Yocto/actions/workflows/powertune.yml.
 The workflow runs only on GitHub-hosted Ubuntu runners. It checks the package
 manifest, boot files, partition table and ext4 signature before uploading.
+The preflight checks a 64 MiB part in both directions.
 On failure it saves the Yocto shared state so that a new dispatch can reuse
 completed tasks. To retry one board, pass `-f board=raspberrypi3` or
 `-f board=raspberrypi4`.
