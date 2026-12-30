@@ -25,11 +25,14 @@ activation. The workflow leaves the images and shared state in private storage.
 
 1. Check out this fork's `powertune` branch. The generator in `ci/config.py`
    reads `PowerTunePi4.yml`, fixes the Kirkstone module override syntax and
-   pins the layer, application and recovery revisions. It keeps the WIC and
-   block map output types.
+   pins the layer, application and recovery revisions. For Ubuntu 22.04
+   it keeps Kirkstone's fallback for `openat2` in the host packaging tool
+   `pseudo-native`. This adjustment only affects the build host.
 2. From a trusted machine with GitHub CLI and access to the private
-   `github-artifacts` bucket, set a unique alphanumeric build ID. Pass the previous ID as an optional
-   final argument to each signing command to restore a previous checkpoint. The signing script uses Python
+   `github-artifacts` bucket, set a fresh alphanumeric build ID for each
+   dispatch. Reusing an ID can overwrite existing files. Pass the previous
+   ID as an optional final argument to each signing command to restore a
+   previous checkpoint. The signing script uses Python
    `botocore` to grant seven-day access to individual objects under
    `pgrandin/Yocto/<build ID>/<machine>/` at https://s3.sd.kazer.org.
    Never put the signed URLs or storage account keys into the repository.
@@ -37,7 +40,8 @@ activation. The workflow leaves the images and shared state in private storage.
    to finish before changing the build ID.
 
 ```bash
-id=pt199u02
+id="pt199u$(date -u +%Y%m%d%H%M%S)"
+echo "$id"
 python3 ci/sign.py raspberrypi4 "$id"
 python3 ci/sign.py raspberrypi3 "$id"
 gh workflow run powertune.yml --repo pgrandin/Yocto --ref powertune -f board=both
@@ -47,9 +51,19 @@ Follow the jobs at https://github.com/pgrandin/Yocto/actions/workflows/powertune
 The workflow runs only on GitHub-hosted Ubuntu runners. It checks the package
 manifest, boot files, partition table and ext4 signature before uploading.
 The preflight checks a 64 MiB part in both directions.
-On failure it saves the Yocto shared state so that a new dispatch can reuse
-completed tasks. To retry one board, pass `-f board=raspberrypi3` or
-`-f board=raspberrypi4`.
+The compile step stops after 290 minutes to leave time to save Yocto's
+shared state within the runner's six-hour limit. For a cold build you may
+need several runs. If the checkpoint step succeeded, resume a single board
+as follows. Keep the ID of each successful build for the download step.
+
+```bash
+previous="$id"
+id="pt199u$(date -u +%Y%m%d%H%M%S)"
+echo "$id"
+board=raspberrypi3  # or raspberrypi4
+python3 ci/sign.py "$board" "$id" "$previous"
+gh workflow run powertune.yml --repo pgrandin/Yocto --ref powertune -f board="$board"
+```
 
 After a successful run, retrieve each image with the AWS CLI, bzip2 and
 util-linux installed. Choose a destination on a volume with room for both
