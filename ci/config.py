@@ -23,6 +23,10 @@ conf["config-options"] = conf["config-options"].replace(
 conf["ci"] = """
 SRCREV:pn-powertune = "79d363c5eaebfdee7b3ed26fe83710782605ba25"
 SRCREV:pn-powertune-recovery = "75507e9500feff166d8adc25f8c708cfc7a94c21"
+# PowerTune's second patch implements openat2 for their newer glibc.
+# Jammy's tar uses the syscall with directory-relative paths and expects
+# Kirkstone pseudo's ENOSYS fallback. Keep this change host-only.
+SRC_URI:remove:pn-pseudo-native = "file://0002-openat2-implement-real-behavior-instead-of-ENOSYS-s.patch"
 BB_NUMBER_THREADS = "4"
 PARALLEL_MAKE = "-j 4"
 IMAGE_FSTYPES = "wic.bz2 wic.bmap"
