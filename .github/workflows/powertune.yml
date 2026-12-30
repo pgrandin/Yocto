@@ -25,14 +25,18 @@ jobs:
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Check a full-size S3 part in both directions
+        env:
+          S3_TRANSFERS: ${{ secrets[format('S3_{0}', matrix.machine)] }}
+        run: /usr/bin/python3 ci/s3.py probe
       - name: Prepare GitHub-hosted build machine
         run: |
           test "${{ runner.environment }}" = github-hosted
           df -h .
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache /usr/share/swift /usr/lib/jvm /usr/local/share/boost /usr/local/share/powershell
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android
           sudo apt-get -o Acquire::Retries=3 update -qq
           sudo apt-get install -y --no-install-recommends gawk wget git diffstat unzip texinfo gcc build-essential chrpath socat cpio python3 python3-pip python3-pexpect python3-venv xz-utils debianutils iputils-ping python3-git python3-jinja2 libegl1-mesa libsdl1.2-dev python3-subunit mesa-common-dev zstd liblz4-tool file locales mtools bzip2
           sudo locale-gen en_US.UTF-8
@@ -52,7 +56,7 @@ jobs:
         id: compile
         run: |
           set -o pipefail
-          timeout -s INT -k 3m 298m kas build powertune-ci.yml -- -k 2>&1 | tee "$RUNNER_TEMP/bitbake.log" | awk '/ERROR:|WARNING:|Tasks Summary|[Ss]state summary|Running task [0-9]*00 of|^.*INFO .*kas / {print; fflush()}'
+          timeout -s INT -k 3m 290m kas build powertune-ci.yml 2>&1 | tee "$RUNNER_TEMP/bitbake.log"
       - name: Verify partitions, firmware and installed packages
         run: bash ci/verify.sh "$MACHINE_NAME"
       - name: Store private image on S3
@@ -65,5 +69,5 @@ jobs:
           S3_TRANSFERS: ${{ secrets[format('S3_{0}', matrix.machine)] }}
         run: |
           df -h .
-          tail -80 "$RUNNER_TEMP/bitbake.log" || true
+          tail -140 "$RUNNER_TEMP/bitbake.log" || true
           python3 ci/s3.py save
